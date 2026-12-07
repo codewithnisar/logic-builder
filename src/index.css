@@ -1,0 +1,162 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --lb-bg: #f8fafc;
+    --lb-surface: #ffffff;
+    --lb-surface-elevated: #f1f5f9;
+    --lb-border: #e2e8f0;
+    --lb-text: #0b111c;
+    --lb-text-muted: #475569;
+    --lb-primary: #f97316;
+    --lb-success: #22c55e;
+    --lb-warning: #f59e0b;
+    --lb-danger: #ef4444;
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .dark {
+    --lb-bg: #0b111c;
+    --lb-surface: #131b29;
+    --lb-surface-elevated: #1b2538;
+    --lb-border: #26344b;
+    --lb-text: #f8fafc;
+    --lb-text-muted: #94a3b8;
+    --lb-primary: #f97316;
+    --lb-success: #22c55e;
+    --lb-warning: #f59e0b;
+    --lb-danger: #ef4444;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--lb-bg);
+    color: var(--lb-text);
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--lb-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* React Flow Theme Overrides */
+.react-flow__attribution {
+  display: none !important;
+}
+
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--lb-border) !important;
+  background-color: var(--lb-surface) !important;
+  border-radius: 0.625rem !important;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background-color: var(--lb-surface) !important;
+  border-bottom: 1px solid var(--lb-border) !important;
+  color: var(--lb-text) !important;
+  fill: var(--lb-text) !important;
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--lb-surface-elevated) !important;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+
+.react-flow__minimap {
+  background-color: var(--lb-surface) !important;
+  border: 1px solid var(--lb-border) !important;
+  border-radius: 0.625rem !important;
+}
+
+.react-flow__handle {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.react-flow__handle:hover {
+  transform: scale(1.25);
+}
+
+.react-flow__edge-path {
+  transition: stroke 150ms ease, stroke-width 150ms ease;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+@media print {
+  .no-print,
+  .react-flow__controls,
+  .react-flow__minimap,
+  .react-flow__background,
+  header,
+  nav,
+  aside {
+    display: none !important;
+  }
+  body,
+  html,
+  #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  .print-canvas-only {
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    background: #ffffff !important;
+    z-index: 9999 !important;
+  }
+  .print-canvas-only .react-flow__edge-path {
+    stroke: #334155 !important;
+  }
+  .print-canvas-only .react-flow__edge-text {
+    fill: #0f172a !important;
+  }
+}

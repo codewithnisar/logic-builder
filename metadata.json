@@ -1,0 +1,6 @@
+{
+  "name": "Logic Builder",
+  "description": "Think Visually. Build Logically. Interactive visual programming and flowchart execution studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
