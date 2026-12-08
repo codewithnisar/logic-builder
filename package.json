@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/phase1.regression.ts && tsx tests/phase2.regression.ts && tsx tests/phase3.regression.ts && tsx tests/phase4.regression.ts"
+    "test": "tsx tests/phase1.regression.ts && tsx tests/phase2.regression.ts && tsx tests/phase3.regression.ts && tsx tests/phase4.regression.ts && tsx tests/importCompatibility.regression.ts && tsx tests/phase5.import.regression.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

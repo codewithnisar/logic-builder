@@ -79,16 +79,20 @@ import type {
   FlowchartProject,
 } from '../../types/flowchart';
 import {
+  MAX_IMPORT_FILE_BYTES,
+  analyzeImportedProjectJson,
+  createOversizedImportReport,
   exportDiagramAsPng,
   exportProjectAsJson,
-  parseImportedProjectJson,
   printDiagram,
+  type ImportAnalysisReport,
 } from '../../utils/exportUtils';
 import {
   buildSavedProjectSnapshot,
   flushDirtyDraft,
   type EditorDraftSnapshot,
 } from '../../utils/storage';
+import { ImportPreviewModal } from '../ImportPreviewModal';
 import { BlockLibrarySidebar } from './BlockLibrarySidebar';
 import {
   getActiveInputPromptTarget,
@@ -159,6 +163,10 @@ function FlowchartEditorInner({
       : true
   );
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    report: ImportAnalysisReport;
+    fileName: string;
+  } | null>(null);
   const [toastMessage, setToastMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(
     null
   );
@@ -996,12 +1004,18 @@ function FlowchartEditorInner({
     e.target.value = '';
     if (!file) return;
     try {
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        setPendingImport({
+          report: createOversizedImportReport(file.size),
+          fileName: file.name,
+        });
+        return;
+      }
       const text = await file.text();
-      const imported = parseImportedProjectJson(text);
-      onImportProject(imported);
-      showToast('info', `Imported "${imported.name}".`);
-    } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Import failed.');
+      const report = analyzeImportedProjectJson(text);
+      setPendingImport({ report, fileName: file.name });
+    } catch {
+      showToast('error', 'Unable to read the selected JSON file.');
     }
   };
 
@@ -1578,6 +1592,17 @@ function FlowchartEditorInner({
           </div>
         </aside>
       </div>
+
+      <ImportPreviewModal
+        report={pendingImport?.report ?? null}
+        fileName={pendingImport?.fileName ?? ''}
+        onConfirm={(imported) => {
+          setPendingImport(null);
+          onImportProject(imported);
+          showToast('info', `Imported "${imported.name}".`);
+        }}
+        onCancel={() => setPendingImport(null)}
+      />
     </div>
   );
 }

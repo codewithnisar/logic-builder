@@ -12,6 +12,39 @@ import type {
   QuickTemplate,
   SwitchCase,
 } from '../types/flowchart';
+import {
+  CANONICAL_BLOCK_TYPE_SET,
+  CANONICAL_BLOCK_TYPES,
+  VALID_COMPARISON_OPERATORS,
+} from './import/blockRegistry';
+import { analyzeImportedProjectObject } from './import/importEngine';
+import { FORBIDDEN_PROTOTYPE_KEYS } from './import/sanitizer';
+import { ImportCompatibilityError } from './import/types';
+
+function assertNoForbiddenPrototypeKeys(
+  obj: Record<string, unknown>,
+  context: string
+): void {
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_PROTOTYPE_KEYS.has(key)) {
+      throw new Error(`Invalid ${context}: forbidden property "${key}".`);
+    }
+  }
+}
+
+function buildUnsupportedBlockTypeError(
+  nodeId: string,
+  index: number,
+  blockType: unknown
+): Error {
+  return new Error(
+    `Invalid node "${nodeId}" at index ${index}: unsupported blockType "${String(
+      blockType
+    )}". Supported blockTypes: ${CANONICAL_BLOCK_TYPES.join(
+      ', '
+    )}. Legacy/external "condition" blocks are also supported when their structure is compatible.`
+  );
+}
 
 const PROJECTS_KEY = 'logic_builder_projects_v1';
 const SETTINGS_KEY = 'logic_builder_settings_v1';
@@ -30,31 +63,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultMaxIterations: 100,
 };
 
-const VALID_BLOCK_TYPES = new Set<BlockType>([
-  'start',
-  'end',
-  'input',
-  'output',
-  'process',
-  'if',
-  'ifElse',
-  'switch',
-  'forLoop',
-  'whileLoop',
-  'doWhileLoop',
-  'comment',
-  'variable',
-  'customFunction',
-]);
-
-const VALID_OPERATORS = new Set<ComparisonOperator>([
-  '==',
-  '!=',
-  '>',
-  '<',
-  '>=',
-  '<=',
-]);
+const VALID_BLOCK_TYPES = CANONICAL_BLOCK_TYPE_SET;
+const VALID_OPERATORS = VALID_COMPARISON_OPERATORS;
 
 const VALID_EDGE_TYPES = new Set<EdgeCurveType>([
   'smoothstep',
@@ -127,14 +137,16 @@ export function validateAndSanitizeNode(
     );
   }
 
+  assertNoForbiddenPrototypeKeys(rawNode, `node "${rawNode.id}" at index ${index}`);
+  assertNoForbiddenPrototypeKeys(rawNode.position, `node "${rawNode.id}" position at index ${index}`);
+  assertNoForbiddenPrototypeKeys(rawNode.data, `node "${rawNode.id}" data at index ${index}`);
+
   const rawData = rawNode.data;
   if (
     typeof rawData.blockType !== 'string' ||
     !VALID_BLOCK_TYPES.has(rawData.blockType as BlockType)
   ) {
-    throw new Error(
-      `Invalid node "${rawNode.id}" at index ${index}: unsupported blockType "${String(rawData.blockType)}".`
-    );
+    throw buildUnsupportedBlockTypeError(rawNode.id, index, rawData.blockType);
   }
 
   if (typeof rawData.label !== 'string') {
@@ -256,12 +268,76 @@ export function validateAndSanitizeNode(
     cleanData.switchCases = cleanCases;
   }
 
-  return {
+  const cleanNode: FlowchartNode = {
     id: rawNode.id,
     type: 'flowchartNode',
     position: { x, y },
     data: cleanData,
   };
+
+  if (
+    typeof rawNode.width === 'number' &&
+    Number.isFinite(rawNode.width) &&
+    rawNode.width > 0
+  ) {
+    cleanNode.width = rawNode.width;
+  }
+
+  if (
+    typeof rawNode.height === 'number' &&
+    Number.isFinite(rawNode.height) &&
+    rawNode.height > 0
+  ) {
+    cleanNode.height = rawNode.height;
+  }
+
+  if (isPlainObject(rawNode.measured)) {
+    const mWidth =
+      typeof rawNode.measured.width === 'number' &&
+      Number.isFinite(rawNode.measured.width) &&
+      rawNode.measured.width > 0
+        ? rawNode.measured.width
+        : undefined;
+    const mHeight =
+      typeof rawNode.measured.height === 'number' &&
+      Number.isFinite(rawNode.measured.height) &&
+      rawNode.measured.height > 0
+        ? rawNode.measured.height
+        : undefined;
+    if (mWidth !== undefined || mHeight !== undefined) {
+      cleanNode.measured = {
+        ...(mWidth !== undefined ? { width: mWidth } : {}),
+        ...(mHeight !== undefined ? { height: mHeight } : {}),
+      };
+    }
+  }
+
+  if (isPlainObject(rawNode.style)) {
+    const sWidth =
+      typeof rawNode.style.width === 'number' &&
+      Number.isFinite(rawNode.style.width) &&
+      rawNode.style.width > 0
+        ? rawNode.style.width
+        : undefined;
+    const sHeight =
+      typeof rawNode.style.height === 'number' &&
+      Number.isFinite(rawNode.style.height) &&
+      rawNode.style.height > 0
+        ? rawNode.style.height
+        : undefined;
+    if (sWidth !== undefined || sHeight !== undefined) {
+      cleanNode.style = {
+        ...(sWidth !== undefined ? { width: sWidth } : {}),
+        ...(sHeight !== undefined ? { height: sHeight } : {}),
+      };
+    }
+  }
+
+  if (typeof rawNode.zIndex === 'number' && Number.isFinite(rawNode.zIndex)) {
+    cleanNode.zIndex = rawNode.zIndex;
+  }
+
+  return cleanNode;
 }
 
 export function validateAndSanitizeEdge(
@@ -374,6 +450,15 @@ export function validateAndSanitizeProject(
     throw new Error('Invalid project payload: expected a JSON object.');
   }
 
+  if (mode === 'import') {
+    const report = analyzeImportedProjectObject(candidate);
+    if (!report.ok || !report.project) {
+      const msg = report.errors[0]?.message ?? 'Invalid project payload.';
+      throw new ImportCompatibilityError(msg, report);
+    }
+    return report.project;
+  }
+
   if (candidate.name !== undefined && typeof candidate.name !== 'string') {
     throw new Error('Invalid project metadata: "name" must be a string.');
   }
@@ -417,42 +502,31 @@ export function validateAndSanitizeProject(
 
   const now = new Date().toISOString();
   const id =
-    mode === 'storage' &&
-    typeof candidate.id === 'string' &&
-    candidate.id.trim().length > 0
+    typeof candidate.id === 'string' && candidate.id.trim().length > 0
       ? candidate.id
       : `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
   const name =
     typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
-      : mode === 'import'
-      ? 'Imported Flowchart'
       : 'Untitled Flowchart';
 
   const description =
-    typeof candidate.description === 'string'
-      ? candidate.description
-      : mode === 'import'
-      ? 'Imported JSON diagram'
-      : '';
+    typeof candidate.description === 'string' ? candidate.description : '';
 
   const createdAt =
-    mode === 'storage' &&
     typeof candidate.createdAt === 'string' &&
     !Number.isNaN(Date.parse(candidate.createdAt))
       ? candidate.createdAt
       : now;
 
   const updatedAt =
-    mode === 'storage' &&
     typeof candidate.updatedAt === 'string' &&
     !Number.isNaN(Date.parse(candidate.updatedAt))
       ? candidate.updatedAt
       : now;
 
   const executionCount =
-    mode === 'storage' &&
     typeof candidate.executionCount === 'number' &&
     Number.isFinite(candidate.executionCount) &&
     candidate.executionCount >= 0
@@ -468,7 +542,7 @@ export function validateAndSanitizeProject(
     createdAt,
     updatedAt,
     executionCount,
-    ...(mode === 'storage' && typeof candidate.lastExecutedAt === 'string'
+    ...(typeof candidate.lastExecutedAt === 'string'
       ? { lastExecutedAt: candidate.lastExecutedAt }
       : {}),
     ...(typeof candidate.templateId === 'string'

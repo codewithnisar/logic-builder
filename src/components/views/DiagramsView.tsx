@@ -12,7 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import type { FlowchartProject } from '../../types/flowchart';
-import { exportProjectAsJson, parseImportedProjectJson } from '../../utils/exportUtils';
+import {
+  MAX_IMPORT_FILE_BYTES,
+  analyzeImportedProjectJson,
+  createOversizedImportReport,
+  exportProjectAsJson,
+  type ImportAnalysisReport,
+} from '../../utils/exportUtils';
+import { ImportPreviewModal } from '../ImportPreviewModal';
 
 interface DiagramsViewProps {
   projects: FlowchartProject[];
@@ -42,6 +49,10 @@ export function DiagramsView({
   const [renameDraft, setRenameDraft] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    report: ImportAnalysisReport;
+    fileName: string;
+  } | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -64,11 +75,18 @@ export function DiagramsView({
     setImportError(null);
     if (!file) return;
     try {
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        setPendingImport({
+          report: createOversizedImportReport(file.size),
+          fileName: file.name,
+        });
+        return;
+      }
       const text = await file.text();
-      const imported = parseImportedProjectJson(text);
-      onImportProject(imported);
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Failed to import JSON.');
+      const report = analyzeImportedProjectJson(text);
+      setPendingImport({ report, fileName: file.name });
+    } catch {
+      setImportError('Unable to read the selected JSON file.');
     }
   };
 
@@ -357,6 +375,16 @@ export function DiagramsView({
           </table>
         </div>
       )}
+
+      <ImportPreviewModal
+        report={pendingImport?.report ?? null}
+        fileName={pendingImport?.fileName ?? ''}
+        onConfirm={(imported) => {
+          setPendingImport(null);
+          onImportProject(imported);
+        }}
+        onCancel={() => setPendingImport(null)}
+      />
     </div>
   );
 }

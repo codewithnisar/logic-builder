@@ -1,7 +1,26 @@
 import { getNodesBounds, getViewportForBounds } from '@xyflow/react';
 import { toPng } from 'html-to-image';
 import type { FlowchartNode, FlowchartProject } from '../types/flowchart';
-import { isPlainObject, validateAndSanitizeProject } from './storage';
+import { CURRENT_CANONICAL_SCHEMA } from './import/adapters';
+import {
+  analyzeImportedProjectJson,
+  createOversizedImportReport,
+  importProjectFromJsonStrict,
+} from './import/importEngine';
+import { MAX_IMPORT_FILE_BYTES } from './import/sanitizer';
+import {
+  ImportCompatibilityError,
+  type ImportAnalysisReport,
+} from './import/types';
+import { validateAndSanitizeProject } from './storage';
+
+export {
+  ImportCompatibilityError,
+  MAX_IMPORT_FILE_BYTES,
+  analyzeImportedProjectJson,
+  createOversizedImportReport,
+  type ImportAnalysisReport,
+};
 
 export function downloadTextFile(filename: string, content: string, mime = 'application/json'): void {
   const blob = new Blob([content], { type: mime });
@@ -15,40 +34,35 @@ export function downloadTextFile(filename: string, content: string, mime = 'appl
   URL.revokeObjectURL(url);
 }
 
-export function exportProjectAsJson(project: FlowchartProject): void {
+export function serializeProjectAsJson(project: FlowchartProject): string {
+  const sanitized = validateAndSanitizeProject(project, 'storage');
   const payload = {
-    schema: 'logic-builder-project-v1',
+    schema: CURRENT_CANONICAL_SCHEMA,
     exportedAt: new Date().toISOString(),
-    project,
+    project: {
+      ...sanitized,
+      id: project.id,
+      createdAt: project.createdAt,
+      updatedAt: project.updatedAt,
+      executionCount: project.executionCount,
+      ...(project.lastExecutedAt ? { lastExecutedAt: project.lastExecutedAt } : {}),
+      ...(project.templateId ? { templateId: project.templateId } : {}),
+    },
   };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function exportProjectAsJson(project: FlowchartProject): void {
+  const serialized = serializeProjectAsJson(project);
   const safeName = project.name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '') || 'flowchart';
-  downloadTextFile(`${safeName}.logicbuilder.json`, JSON.stringify(payload, null, 2));
+  downloadTextFile(`${safeName}.logicbuilder.json`, serialized);
 }
 
 export function parseImportedProjectJson(rawText: string): FlowchartProject {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    throw new Error('The selected file does not contain valid JSON.');
-  }
-
-  if (!isPlainObject(parsed)) {
-    throw new Error('Invalid project JSON format: expected a top-level object.');
-  }
-
-  let candidate: unknown = parsed;
-  if ('project' in parsed) {
-    if (!isPlainObject(parsed.project)) {
-      throw new Error('Invalid project JSON format: "project" field must be an object.');
-    }
-    candidate = parsed.project;
-  }
-
-  return validateAndSanitizeProject(candidate, 'import');
+  return importProjectFromJsonStrict(rawText);
 }
 
 export type PngRenderer = (
